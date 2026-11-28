@@ -22,6 +22,7 @@ export class SnowEngine {
   private openWindows: WindowBounds[] = [];
   private windowAccumulators: Map<string, WindowAccumulator> = new Map();
   private tumblingClumps: TumblingClump[] = [];
+  private lastAvalancheTime: Map<string, number> = new Map();
   private config: SnowConfig = {
     intensity: "medium",
     flakeCount: 180,
@@ -62,10 +63,10 @@ export class SnowEngine {
   }
 
   public triggerWindowAvalanche(win: WindowBounds, depth: number): void {
-    const step = 9;
-    const count = Math.max(12, Math.floor(win.width / step));
+    const step = 20;
+    const count = Math.max(5, Math.min(20, Math.floor(win.width / step)));
     for (let i = 0; i < count; i++) {
-      const clumpX = win.x + i * step + (Math.random() * 8 - 4);
+      const clumpX = win.x + (i / count) * win.width + (Math.random() * 8 - 4);
       const clumpY = win.y + (Math.random() * 6 - 3);
       this.tumblingClumps.push({
         x: clumpX,
@@ -76,17 +77,6 @@ export class SnowEngine {
         alpha: 0.95,
         sourceWindowKey: this.getWindowKey(win)
       });
-      if (Math.random() > 0.4) {
-        this.tumblingClumps.push({
-          x: clumpX + (Math.random() * 6 - 3),
-          y: clumpY + (Math.random() * 4 - 2),
-          vx: (Math.random() - 0.5) * 1.6,
-          vy: 2.4 + Math.random() * 2.2,
-          radius: 1.4 + Math.random() * 1.5,
-          alpha: 0.85,
-          sourceWindowKey: this.getWindowKey(win)
-        });
-      }
     }
   }
 
@@ -108,6 +98,9 @@ export class SnowEngine {
   }
 
   public setOpenWindows(windows: WindowBounds[]): void {
+    const now = Date.now();
+    const AVALANCHE_COOLDOWN_MS = 1500;
+
     if (this.openWindows.length > 0) {
       for (const oldWin of this.openWindows) {
         const oldKey = this.getWindowKey(oldWin);
@@ -115,28 +108,35 @@ export class SnowEngine {
         const depth = acc ? acc.getAverageHeight() : 0;
         if (depth < 0.6) continue;
 
+        const lastTime = this.lastAvalancheTime.get(oldKey) ?? 0;
+        if (now - lastTime < AVALANCHE_COOLDOWN_MS) continue;
+
         const newWin = windows.find((w) => oldWin.id !== undefined && w.id === oldWin.id);
         if (!newWin) {
           this.triggerWindowAvalanche(oldWin, depth);
+          this.lastAvalancheTime.set(oldKey, now);
           continue;
         }
 
         const lostRight = oldWin.x + oldWin.width - (newWin.x + newWin.width);
-        if (lostRight > 14) {
+        if (lostRight > 24) {
           const startX = newWin.x + newWin.width;
           const endX = oldWin.x + oldWin.width;
           this.triggerRegionAvalanche(startX, endX, oldWin.y, oldKey, depth);
+          this.lastAvalancheTime.set(oldKey, now);
         }
 
         const lostLeft = newWin.x - oldWin.x;
-        if (lostLeft > 14) {
+        if (lostLeft > 24) {
           const startX = oldWin.x;
           const endX = newWin.x;
           this.triggerRegionAvalanche(startX, endX, oldWin.y, oldKey, depth);
+          this.lastAvalancheTime.set(oldKey, now);
         }
 
-        if (newWin.y > oldWin.y + 18) {
+        if (newWin.y > oldWin.y + 25) {
           this.triggerWindowAvalanche(oldWin, depth);
+          this.lastAvalancheTime.set(oldKey, now);
         }
       }
     }
@@ -156,7 +156,18 @@ export class SnowEngine {
     for (const key of this.windowAccumulators.keys()) {
       if (!activeKeys.has(key)) {
         this.windowAccumulators.delete(key);
+        this.lastAvalancheTime.delete(key);
       }
+    }
+  }
+
+  private getSpeedMultiplier(): number {
+    switch (this.config.intensity) {
+      case "light": return 1.0;
+      case "medium": return 1.4;
+      case "heavy": return 2.0;
+      case "blizzard": return 3.2;
+      default: return 1.0;
     }
   }
 
@@ -335,7 +346,7 @@ export class SnowEngine {
     }
   }
 
-  private loop = (timestamp: number): void => {
+  private loop = (timestamp = 0): void => {
     if (!this.isRunning) return;
     this.animFrameId = requestAnimationFrame(this.loop);
     if (timestamp - this.lastFrameTime < this.FRAME_INTERVAL) return;
@@ -352,7 +363,7 @@ export class SnowEngine {
 
     for (let i = 0; i < this.flakes.length; i++) {
       const flake = this.flakes[i];
-      flake.update(this.width, this.height, this.config.wind, 1.0);
+      flake.update(this.width, this.height, this.config.wind, this.getSpeedMultiplier());
 
       if (canAccumulate && flake.y >= taskbarTop - 4) {
         const snowDepth = this.accumulator.getSnowHeight(flake.x);
