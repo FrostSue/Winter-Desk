@@ -36,6 +36,9 @@ export class SnowEngine {
   private animFrameId: number | null = null;
   private width = 0;
   private height = 0;
+  private lastFrameTime = 0;
+  private readonly FRAME_INTERVAL = 1000 / 30;
+  private gradientCache: Map<string, { grad: CanvasGradient; y: number; maxDepth: number }> = new Map();
   public onRenderEntities?: (ctx: CanvasRenderingContext2D) => void;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -145,7 +148,7 @@ export class SnowEngine {
       activeKeys.add(key);
       const existing = this.windowAccumulators.get(key);
       if (!existing) {
-        this.windowAccumulators.set(key, new WindowAccumulator(win.width));
+        this.windowAccumulators.set(key, new WindowAccumulator(win.width, 5, 3.0, 14));
       } else if (existing.width !== win.width) {
         existing.resize(win.width);
       }
@@ -293,9 +296,10 @@ export class SnowEngine {
   }
 
   private handleResize(): void {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1);
     this.width = window.innerWidth;
     this.height = window.innerHeight;
+    this.gradientCache.clear();
 
     this.canvas.width = this.width * dpr;
     this.canvas.height = this.height * dpr;
@@ -331,11 +335,13 @@ export class SnowEngine {
     }
   }
 
-  private loop = (): void => {
+  private loop = (timestamp: number): void => {
     if (!this.isRunning) return;
+    this.animFrameId = requestAnimationFrame(this.loop);
+    if (timestamp - this.lastFrameTime < this.FRAME_INTERVAL) return;
+    this.lastFrameTime = timestamp;
     this.update();
     this.render();
-    this.animFrameId = requestAnimationFrame(this.loop);
   };
 
   private update(): void {
@@ -469,20 +475,35 @@ export class SnowEngine {
     }
 
     this.ctx.save();
+
+    const BUCKETS = 8;
+    const buckets: Snowflake[][] = Array.from({ length: BUCKETS }, () => []);
     for (let i = 0; i < this.flakes.length; i++) {
-      const flake = this.flakes[i];
+      const b = Math.min(BUCKETS - 1, Math.floor(this.flakes[i].opacity * BUCKETS));
+      buckets[b].push(this.flakes[i]);
+    }
+    for (let b = 0; b < BUCKETS; b++) {
+      if (buckets[b].length === 0) continue;
+      const alpha = (b + 0.5) / BUCKETS;
+      this.ctx.fillStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
       this.ctx.beginPath();
-      this.ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-      this.ctx.fillStyle = `rgba(255, 255, 255, ${flake.opacity})`;
+      for (const flake of buckets[b]) {
+        this.ctx.moveTo(flake.x + flake.radius, flake.y);
+        this.ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+      }
       this.ctx.fill();
     }
 
-    for (const clump of this.tumblingClumps) {
+    if (this.tumblingClumps.length > 0) {
+      this.ctx.fillStyle = "rgba(255,255,255,0.95)";
       this.ctx.beginPath();
-      this.ctx.arc(clump.x, clump.y, clump.radius, 0, Math.PI * 2);
-      this.ctx.fillStyle = `rgba(255, 255, 255, ${clump.alpha})`;
+      for (const clump of this.tumblingClumps) {
+        this.ctx.moveTo(clump.x + clump.radius, clump.y);
+        this.ctx.arc(clump.x, clump.y, clump.radius, 0, Math.PI * 2);
+      }
       this.ctx.fill();
     }
+
     this.ctx.restore();
 
     if (this.onRenderEntities) {
@@ -526,10 +547,17 @@ export class SnowEngine {
 
       if (segments.length === 0) continue;
 
-      const grad = ctx.createLinearGradient(0, win.y - acc.maxDepth, 0, win.y);
-      grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-      grad.addColorStop(0.55, "rgba(240, 248, 255, 0.92)");
-      grad.addColorStop(1, "rgba(215, 235, 255, 0.88)");
+      const gradKey = `${key}_${win.y}_${acc.maxDepth}`;
+      let gradEntry = this.gradientCache.get(gradKey);
+      if (!gradEntry || gradEntry.y !== win.y || gradEntry.maxDepth !== acc.maxDepth) {
+        const g = ctx.createLinearGradient(0, win.y - acc.maxDepth, 0, win.y);
+        g.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+        g.addColorStop(0.55, "rgba(240, 248, 255, 0.92)");
+        g.addColorStop(1, "rgba(215, 235, 255, 0.88)");
+        gradEntry = { grad: g, y: win.y, maxDepth: acc.maxDepth };
+        this.gradientCache.set(gradKey, gradEntry);
+      }
+      const grad = gradEntry.grad;
 
       for (const seg of segments) {
         const segLen = seg.end - seg.start;
@@ -567,22 +595,6 @@ export class SnowEngine {
         ctx.closePath();
         ctx.fillStyle = grad;
         ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(seg.start, win.y);
-        prevX = seg.start;
-        prevY = win.y - acc.getHeight(seg.start - win.x);
-        ctx.lineTo(prevX, prevY);
-        for (let col = startCol + 1; col <= endCol; col++) {
-          const x = Math.min(seg.end, win.x + col * colStep);
-          const h = acc.getHeight(x - win.x);
-          const y = win.y - h;
-          const midX = (prevX + x) / 2;
-          const midY = (prevY + y) / 2;
-          ctx.quadraticCurveTo(prevX, prevY, midX, midY);
-          prevX = x;
-          prevY = y;
-        }
         ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
         ctx.lineWidth = 1.2;
         ctx.stroke();
