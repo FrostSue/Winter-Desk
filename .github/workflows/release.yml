@@ -27,12 +27,12 @@ jobs:
 
       - name: Build and package application
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist
+          GITHUB_REF: ""
+        run: npm run dist -- --publish never
 
-      - name: Add release notes
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF -replace "refs/tags/", "" } else { "v" + (Get-Content package.json | ConvertFrom-Json).version }
-          gh release edit $tag --generate-notes
+          $tag = if ($env:GITHUB_REF_NAME -and $env:GITHUB_REF_NAME -ne "") { $env:GITHUB_REF_NAME } else { "v" + (Get-Content package.json | ConvertFrom-Json).version }
+          gh release create $tag (Get-Item release/*.exe) --title "WinterDesk $tag" --generate-notes
