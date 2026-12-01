@@ -5,11 +5,11 @@ export class SnowAccumulator {
   private maxDepth: number;
   private decayRate: number;
 
-  constructor(width: number, columnWidth = 4, maxDepth = 24) {
+  constructor(width: number, columnWidth = 4, maxDepth = 8) {
     this.width = width;
     this.columnWidth = columnWidth;
     this.maxDepth = maxDepth;
-    this.decayRate = 0.002;
+    this.decayRate = 0.008;
     const numColumns = Math.ceil(width / columnWidth);
     this.heights = new Float32Array(numColumns);
   }
