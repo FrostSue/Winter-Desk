@@ -6,11 +6,11 @@ export class WindowAccumulator {
   public maxDepth: number;
   private decayRate: number;
 
-  constructor(width: number, columnWidth = 5, initialDepth = 0.0, maxDepth = 14) {
+  constructor(width: number, columnWidth = 5, initialDepth = 0.0, maxDepth = 10) {
     this.width = width;
     this.columnWidth = columnWidth;
     this.maxDepth = maxDepth;
-    this.decayRate = 0.002;
+    this.decayRate = 0.006;
     const numColumns = Math.max(1, Math.ceil(width / columnWidth));
     this.heights = new Float32Array(numColumns);
     this.driftNoise = new Float32Array(numColumns);
