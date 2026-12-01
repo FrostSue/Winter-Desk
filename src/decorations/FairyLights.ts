@@ -60,7 +60,7 @@ export class FairyLights {
   }
 
   public hitTest(px: number, py: number): "p1" | "p2" | "pMid" | "body" | null {
-    if (Math.hypot(px - this.pMid.x, py - this.pMid.y) <= this.pMid.radius + 18) {
+    if (Math.hypot(px - this.pMid.x, py - this.pMid.y) <= this.pMid.radius + 10) {
       return "pMid";
     }
 
@@ -78,7 +78,7 @@ export class FairyLights {
       const t = (px - this.p1.x) / (this.p2.x - this.p1.x || 1);
       const ctrlY = 2 * this.pMid.y - 0.5 * this.p1.y - 0.5 * this.p2.y;
       const wireY = (1 - t) * (1 - t) * this.p1.y + 2 * (1 - t) * t * ctrlY + t * t * this.p2.y;
-      if (Math.abs(py - wireY) <= 20) {
+      if (Math.abs(py - wireY) <= 10) {
         return "body";
       }
     }
