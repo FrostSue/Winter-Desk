@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, ChildProcess } from "node:child_process";
-import { app, BrowserWindow, ipcMain, screen } from "electron";
+import { app, BrowserWindow, ipcMain, screen, dialog } from "electron";
+import { autoUpdater } from "electron-updater";
 import { TrayManager } from "./tray";
 import type { TaskbarBounds } from "../src/types";
 
@@ -237,9 +238,41 @@ ipcMain.on("set-ignore-mouse-events", (_event, ignore: boolean, forward = true) 
   }
 });
 
+function setupAutoUpdater(): void {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on("update-downloaded", () => {
+    dialog.showMessageBox({
+      type: "info",
+      title: "WinterDesk Update Ready",
+      message: "Yeni bir sürüm indirildi. Şimdi yeniden başlatılsın mı?",
+      buttons: ["Şimdi Yeniden Başlat", "Daha Sonra"],
+      defaultId: 0,
+      cancelId: 1
+    }).then(({ response }) => {
+      if (response === 0) {
+        autoUpdater.quitAndInstall();
+      }
+    });
+  });
+
+  autoUpdater.on("error", (err) => {
+    console.error("[Updater]", err.message);
+  });
+
+  setTimeout(() => {
+    autoUpdater.checkForUpdates().catch(() => {});
+  }, 15000);
+}
+
 app.whenReady().then(() => {
   createMainWindow();
   startWindowTracker();
+
+  if (app.isPackaged) {
+    setupAutoUpdater();
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
