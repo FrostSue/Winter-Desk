@@ -93,6 +93,49 @@ export class CompanionBuddy {
     ctx.save();
     ctx.translate(this.x, this.y);
 
+    if (this.vy > 3) {
+      const alpha = Math.min(1, (this.vy - 3) / 4);
+      const domeR = 24;
+      const domeY = -78;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const sections = ["#ef5350", "#42a5f5", "#ef5350", "#42a5f5"];
+      for (let s = 0; s < 4; s++) {
+        const a0 = Math.PI + (s / 4) * Math.PI;
+        const a1 = Math.PI + ((s + 1) / 4) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(0, domeY);
+        ctx.arc(0, domeY, domeR, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = sections[s];
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, domeY, domeR, Math.PI, 2 * Math.PI);
+      ctx.moveTo(-domeR, domeY);
+      ctx.lineTo(domeR, domeY);
+      ctx.moveTo(0, domeY);
+      ctx.lineTo(0, domeY - domeR);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      const xs = [-domeR * 0.8, -domeR * 0.3, domeR * 0.3, domeR * 0.8];
+      const tx = [-8, -3, 3, 8];
+      for (let i = 0; i < 4; i++) {
+        ctx.moveTo(xs[i], domeY);
+        ctx.lineTo(tx[i], -50);
+      }
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
     if (this.facing === "left") {
       ctx.scale(-1, 1);
     }
