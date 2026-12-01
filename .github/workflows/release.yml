@@ -31,10 +31,11 @@ jobs:
         run: npm run dist -- --publish never
 
       - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF -replace "refs/tags/", "" } else { "v" + (Get-Content package.json | ConvertFrom-Json).version }
+          $tag = $env:GITHUB_REF -replace "refs/tags/", ""
           $assets = @(Get-Item release\*.exe | Select-Object -ExpandProperty FullName)
           if (Test-Path "release\latest.yml") { $assets += (Get-Item "release\latest.yml").FullName }
           gh release create $tag @assets --title "WinterDesk $tag" --generate-notes
