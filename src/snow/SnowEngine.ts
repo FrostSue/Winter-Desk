@@ -23,6 +23,7 @@ export class SnowEngine {
   private windowAccumulators: Map<string, WindowAccumulator> = new Map();
   private tumblingClumps: TumblingClump[] = [];
   private lastAvalancheTime: Map<string, number> = new Map();
+  private windowPositions: Map<string, { x: number; y: number }> = new Map();
   private config: SnowConfig = {
     intensity: "medium",
     flakeCount: 180,
@@ -38,7 +39,7 @@ export class SnowEngine {
   private width = 0;
   private height = 0;
   private lastFrameTime = 0;
-  private readonly FRAME_INTERVAL = 1000 / 30;
+  private readonly FRAME_INTERVAL = 1000 / 45;
   private gradientCache: Map<string, { grad: CanvasGradient; y: number; maxDepth: number }> = new Map();
   public onRenderEntities?: (ctx: CanvasRenderingContext2D) => void;
 
@@ -106,37 +107,47 @@ export class SnowEngine {
         const oldKey = this.getWindowKey(oldWin);
         const acc = this.windowAccumulators.get(oldKey);
         const depth = acc ? acc.getAverageHeight() : 0;
-        if (depth < 0.6) continue;
 
         const lastTime = this.lastAvalancheTime.get(oldKey) ?? 0;
-        if (now - lastTime < AVALANCHE_COOLDOWN_MS) continue;
+        const canAvalanche = now - lastTime >= AVALANCHE_COOLDOWN_MS;
 
         const newWin = windows.find((w) => oldWin.id !== undefined && w.id === oldWin.id);
         if (!newWin) {
-          this.triggerWindowAvalanche(oldWin, depth);
-          this.lastAvalancheTime.set(oldKey, now);
+          if (depth >= 0.6 && canAvalanche) {
+            this.triggerWindowAvalanche(oldWin, depth);
+            this.lastAvalancheTime.set(oldKey, now);
+          }
           continue;
         }
 
-        const lostRight = oldWin.x + oldWin.width - (newWin.x + newWin.width);
-        if (lostRight > 24) {
-          const startX = newWin.x + newWin.width;
-          const endX = oldWin.x + oldWin.width;
-          this.triggerRegionAvalanche(startX, endX, oldWin.y, oldKey, depth);
-          this.lastAvalancheTime.set(oldKey, now);
+        if (depth >= 0.6 && canAvalanche) {
+          const lostRight = oldWin.x + oldWin.width - (newWin.x + newWin.width);
+          if (lostRight > 24) {
+            const startX = newWin.x + newWin.width;
+            const endX = oldWin.x + oldWin.width;
+            this.triggerRegionAvalanche(startX, endX, oldWin.y, oldKey, depth);
+            this.lastAvalancheTime.set(oldKey, now);
+          }
+
+          const lostLeft = newWin.x - oldWin.x;
+          if (lostLeft > 24) {
+            const startX = oldWin.x;
+            const endX = newWin.x;
+            this.triggerRegionAvalanche(startX, endX, oldWin.y, oldKey, depth);
+            this.lastAvalancheTime.set(oldKey, now);
+          }
+
+          if (newWin.y > oldWin.y + 25) {
+            this.triggerWindowAvalanche(oldWin, depth);
+            this.lastAvalancheTime.set(oldKey, now);
+          }
         }
 
-        const lostLeft = newWin.x - oldWin.x;
-        if (lostLeft > 24) {
-          const startX = oldWin.x;
-          const endX = newWin.x;
-          this.triggerRegionAvalanche(startX, endX, oldWin.y, oldKey, depth);
-          this.lastAvalancheTime.set(oldKey, now);
-        }
-
-        if (newWin.y > oldWin.y + 25) {
-          this.triggerWindowAvalanche(oldWin, depth);
-          this.lastAvalancheTime.set(oldKey, now);
+        // Window moved significantly: clear accumulator so snow doesn't ghost-reappear
+        const yMoved = Math.abs(newWin.y - oldWin.y);
+        const xMoved = Math.abs(newWin.x - oldWin.x);
+        if (yMoved > 15 || xMoved > 60) {
+          this.windowAccumulators.delete(oldKey);
         }
       }
     }
@@ -148,7 +159,7 @@ export class SnowEngine {
       activeKeys.add(key);
       const existing = this.windowAccumulators.get(key);
       if (!existing) {
-        this.windowAccumulators.set(key, new WindowAccumulator(win.width, 5, 3.0, 14));
+        this.windowAccumulators.set(key, new WindowAccumulator(win.width, 5, 0, 10));
       } else if (existing.width !== win.width) {
         existing.resize(win.width);
       }
@@ -157,17 +168,18 @@ export class SnowEngine {
       if (!activeKeys.has(key)) {
         this.windowAccumulators.delete(key);
         this.lastAvalancheTime.delete(key);
+        this.windowPositions.delete(key);
       }
     }
   }
 
   private getSpeedMultiplier(): number {
     switch (this.config.intensity) {
-      case "light": return 1.0;
-      case "medium": return 1.4;
-      case "heavy": return 2.0;
-      case "blizzard": return 3.2;
-      default: return 1.0;
+      case "light": return 1.3;
+      case "medium": return 1.8;
+      case "heavy": return 2.6;
+      case "blizzard": return 4.0;
+      default: return 1.3;
     }
   }
 
