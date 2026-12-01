@@ -19,14 +19,57 @@ export class DecorationManager {
   } | null = null;
   private draggedOrnament: { ornament: Ornament; offsetX: number; offsetY: number } | null = null;
 
+  private static readonly SAVE_KEY = "winterdesk-decorations";
+
   constructor() {
     const screenW = window.innerWidth;
-    this.lights.push(new FairyLights(0, 4, screenW, 4, "rainbow"));
-    this.ornaments.push(new Ornament(screenW * 0.18, 28, "red-bauble"));
-    this.ornaments.push(new Ornament(screenW * 0.36, 28, "wreath"));
-    this.ornaments.push(new Ornament(screenW * 0.54, 28, "bells"));
-    this.ornaments.push(new Ornament(screenW * 0.72, 28, "tree"));
-    this.ornaments.push(new Ornament(screenW * 0.88, 28, "gold-bauble"));
+    if (!this.loadSaved(screenW)) {
+      this.lights.push(new FairyLights(0, 4, screenW, 4, "rainbow"));
+      this.ornaments.push(new Ornament(screenW * 0.18, 28, "red-bauble"));
+      this.ornaments.push(new Ornament(screenW * 0.36, 28, "wreath"));
+      this.ornaments.push(new Ornament(screenW * 0.54, 28, "bells"));
+      this.ornaments.push(new Ornament(screenW * 0.72, 28, "tree"));
+      this.ornaments.push(new Ornament(screenW * 0.88, 28, "gold-bauble"));
+    }
+  }
+
+  private loadSaved(screenW: number): boolean {
+    try {
+      const raw = localStorage.getItem(DecorationManager.SAVE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw) as {
+        lights: { p1x: number; p1y: number; p2x: number; p2y: number; pMidX: number; pMidY: number; theme: LightColorTheme }[];
+        ornaments: { x: number; y: number; type: OrnamentType }[];
+      };
+      for (const l of data.lights) {
+        const fl = new FairyLights(l.p1x, l.p1y, l.p2x, l.p2y, l.theme);
+        fl.pMid.x = l.pMidX;
+        fl.pMid.y = l.pMidY;
+        this.lights.push(fl);
+      }
+      for (const o of data.ornaments) {
+        this.ornaments.push(new Ornament(o.x, o.y, o.type));
+      }
+      if (data.lights.length === 0 && data.ornaments.length === 0) {
+        this.lights.push(new FairyLights(0, 4, screenW, 4, "rainbow"));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public saveState(): void {
+    const data = {
+      lights: this.lights.map(l => ({
+        p1x: l.p1.x, p1y: l.p1.y,
+        p2x: l.p2.x, p2y: l.p2.y,
+        pMidX: l.pMid.x, pMidY: l.pMid.y,
+        theme: l.theme
+      })),
+      ornaments: this.ornaments.map(o => ({ x: o.x, y: o.y, type: o.type }))
+    };
+    localStorage.setItem(DecorationManager.SAVE_KEY, JSON.stringify(data));
   }
 
   public resize(newWidth: number): void {
@@ -59,16 +102,19 @@ export class DecorationManager {
 
   public addOrnament(x: number, y: number, type: OrnamentType): void {
     this.ornaments.push(new Ornament(x, y, type));
+    this.saveState();
   }
 
   public clearOrnaments(): void {
     this.ornaments = [];
+    this.saveState();
   }
 
   public removeOrnamentAt(px: number, py: number): boolean {
     for (let i = this.ornaments.length - 1; i >= 0; i--) {
       if (this.ornaments[i].containsPoint(px, py)) {
         this.ornaments.splice(i, 1);
+        this.saveState();
         return true;
       }
     }
@@ -202,17 +248,22 @@ export class DecorationManager {
   }
 
   public handleMouseUp(): void {
+    let changed = false;
     if (this.draggedLight) {
       this.draggedLight.light.isDraggingP1 = false;
       this.draggedLight.light.isDraggingP2 = false;
       this.draggedLight.light.isDraggingPMid = false;
       this.draggedLight.light.isDraggingBody = false;
       this.draggedLight = null;
+      changed = true;
     }
 
     if (this.draggedOrnament) {
       this.draggedOrnament.ornament.isDragging = false;
       this.draggedOrnament = null;
+      changed = true;
     }
+
+    if (changed) this.saveState();
   }
 }
