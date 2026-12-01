@@ -35,4 +35,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = if ($env:GITHUB_REF -like "refs/tags/*") { $env:GITHUB_REF -replace "refs/tags/", "" } else { "v" + (Get-Content package.json | ConvertFrom-Json).version }
-          gh release create $tag (Get-Item release/*.exe) --title "WinterDesk $tag" --generate-notes
+          $assets = @(Get-Item release\*.exe | Select-Object -ExpandProperty FullName)
+          if (Test-Path "release\latest.yml") { $assets += (Get-Item "release\latest.yml").FullName }
+          gh release create $tag @assets --title "WinterDesk $tag" --generate-notes
