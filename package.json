@@ -62,9 +62,15 @@
     },
     "portable": {
       "artifactName": "WinterDesk-Portable-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "FrostSue",
+      "repo": "Winter-Desk"
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "pixi.js": "^8.6.6"
   },
   "devDependencies": {
