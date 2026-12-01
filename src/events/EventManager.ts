@@ -98,7 +98,22 @@ interface GiftTrainVehicle {
   smoke: { x: number; y: number; radius: number; alpha: number }[];
 }
 
+interface GiftContent {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  type: "star" | "candy" | "snowflake" | "heart";
+  color: string;
+  size: number;
+  rotation: number;
+  rotSpeed: number;
+  alpha: number;
+  ttl: number;
+}
+
 export class EventManager {
+  private giftContents: GiftContent[] = [];
   private activePlough: SnowploughVehicle | null = null;
   private fighters: FighterSnowman[] = [];
   private snowballs: SnowballProjectile[] = [];
@@ -433,6 +448,23 @@ export class EventManager {
       }
     }
 
+    for (let i = this.giftContents.length - 1; i >= 0; i--) {
+      const c = this.giftContents[i];
+      c.x += c.vx;
+      c.y += c.vy;
+      c.vy += 0.3;
+      c.vx *= 0.99;
+      c.rotation += c.rotSpeed;
+      c.ttl--;
+      if (c.y >= this.taskbar.y - c.size) {
+        c.y = this.taskbar.y - c.size;
+        c.vy = -Math.abs(c.vy) * 0.5;
+        c.vx *= 0.82;
+      }
+      if (c.ttl < 55) c.alpha = c.ttl / 55;
+      if (c.ttl <= 0) this.giftContents.splice(i, 1);
+    }
+
     if (this.activeTrain) {
       this.activeTrain.x += this.activeTrain.speed;
       this.activeTrain.wheelRotation += 0.15;
@@ -683,6 +715,10 @@ export class EventManager {
 
     if (this.droppedGifts.length > 0) {
       this.drawGifts(ctx);
+    }
+
+    if (this.giftContents.length > 0) {
+      this.drawGiftContents(ctx);
     }
 
     for (const fighter of this.fighters) {
@@ -1124,6 +1160,78 @@ export class EventManager {
 
       ctx.restore();
     }
+  }
+
+  private drawGiftContents(ctx: CanvasRenderingContext2D): void {
+    for (const c of this.giftContents) {
+      ctx.save();
+      ctx.globalAlpha = c.alpha;
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rotation);
+      switch (c.type) {
+        case "star": this.drawStarShape(ctx, c.size, c.color); break;
+        case "candy": this.drawCandyShape(ctx, c.size, c.color); break;
+        case "snowflake": this.drawSnowflakeShape(ctx, c.size, c.color); break;
+        case "heart": this.drawHeartShape(ctx, c.size, c.color); break;
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawStarShape(ctx: CanvasRenderingContext2D, r: number, color: string): void {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const outer = (i * 4 * Math.PI / 5) - Math.PI / 2;
+      const inner = ((i * 4 + 2) * Math.PI / 5) - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(outer) * r, Math.sin(outer) * r);
+      else ctx.lineTo(Math.cos(outer) * r, Math.sin(outer) * r);
+      ctx.lineTo(Math.cos(inner) * r * 0.42, Math.sin(inner) * r * 0.42);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  private drawCandyShape(ctx: CanvasRenderingContext2D, r: number, color: string): void {
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = r * 0.55;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.5, 0, Math.PI);
+    ctx.stroke();
+  }
+
+  private drawSnowflakeShape(ctx: CanvasRenderingContext2D, r: number, color: string): void {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawHeartShape(ctx: CanvasRenderingContext2D, r: number, color: string): void {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.3);
+    ctx.bezierCurveTo(0, -r * 0.1, -r * 0.9, -r * 0.1, -r * 0.9, -r * 0.4);
+    ctx.bezierCurveTo(-r * 0.9, -r * 0.9, 0, -r * 0.9, 0, -r * 0.4);
+    ctx.bezierCurveTo(0, -r * 0.9, r * 0.9, -r * 0.9, r * 0.9, -r * 0.4);
+    ctx.bezierCurveTo(r * 0.9, -r * 0.1, 0, -r * 0.1, 0, r * 0.3);
+    ctx.closePath();
+    ctx.fill();
   }
 
   private drawTrain(ctx: CanvasRenderingContext2D, train: GiftTrainVehicle): void {
@@ -1578,7 +1686,7 @@ export class EventManager {
           vy: -1.8
         });
 
-        for (let p = 0; p < 25; p++) {
+        for (let p = 0; p < 18; p++) {
           const colors = ["#ffd54f", "#e53935", "#43a047", "#00e676", "#29b6f6", "#ffffff"];
           const angle = Math.random() * Math.PI * 2;
           const spd = 2 + Math.random() * 4.5;
@@ -1592,6 +1700,29 @@ export class EventManager {
             color: colors[p % colors.length]
           });
         }
+
+        const contentTypes: GiftContent["type"][] = ["star", "candy", "snowflake", "heart", "star", "candy"];
+        const contentColors = ["#ffd54f", "#ef5350", "#66bb6a", "#42a5f5", "#ab47bc", "#ff7043"];
+        const cx = gift.x + gift.boxWidth / 2;
+        const cy = gift.y;
+        for (let p = 0; p < 5; p++) {
+          const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;
+          const spd = 3.5 + Math.random() * 4;
+          this.giftContents.push({
+            x: cx + (Math.random() - 0.5) * 10,
+            y: cy,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd,
+            type: contentTypes[p % contentTypes.length],
+            color: contentColors[p % contentColors.length],
+            size: 7 + Math.random() * 5,
+            rotation: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() - 0.5) * 0.18,
+            alpha: 1.0,
+            ttl: 160 + Math.floor(Math.random() * 60)
+          });
+        }
+
         return true;
       }
     }
