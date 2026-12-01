@@ -469,6 +469,13 @@ export class EventManager {
       this.activeTrain.x += this.activeTrain.speed;
       this.activeTrain.wheelRotation += 0.15;
 
+      this.accumulator.clearRangeResidual(
+        this.activeTrain.x - 460,
+        this.activeTrain.x + 450,
+        4.0,
+        1.2
+      );
+
       if (Math.random() < 0.5) {
         this.activeTrain.smoke.push({
           x: this.activeTrain.x + 300,
