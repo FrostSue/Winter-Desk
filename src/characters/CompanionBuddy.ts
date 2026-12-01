@@ -4,6 +4,7 @@ export class CompanionBuddy {
   public x: number;
   public y: number;
   public vx = 0;
+  public vy = 0;
   public isDragging = false;
   public isRidingTrain = false;
   public isWaving = false;
@@ -36,6 +37,7 @@ export class CompanionBuddy {
     this.animTimer += 0.08;
 
     if (this.isDragging || this.isRidingTrain) {
+      this.vy = 0;
       return;
     }
 
@@ -64,10 +66,12 @@ export class CompanionBuddy {
       this.facing = "left";
     }
 
-    if (this.y < taskbar.y - 120) {
-      this.y += 1.5;
+    if (this.y < taskbar.y) {
+      this.vy = Math.min(this.vy + 0.5, 12);
+      this.y = Math.min(taskbar.y, this.y + this.vy);
     } else {
       this.y = taskbar.y;
+      this.vy = 0;
     }
   }
 
