@@ -112,10 +112,21 @@ async function bootstrap(): Promise<void> {
     deckDragOffsetY = e.clientY - rect.top;
     deckDragging = true;
     deckHasMoved = false;
+    deckButton.style.transition = "none";
     window.winterDesk?.setIgnoreMouseEvents(false);
     e.stopPropagation();
   });
   document.body.appendChild(deckButton);
+
+  const savedDeckPos = localStorage.getItem("winterdesk-deck-position");
+  if (savedDeckPos) {
+    try {
+      const pos = JSON.parse(savedDeckPos) as { left: number; top: number };
+      deckButton.style.right = "";
+      deckButton.style.left = Math.max(0, Math.min(pos.left, window.innerWidth - 120)) + "px";
+      deckButton.style.top = Math.max(0, Math.min(pos.top, window.innerHeight - 40)) + "px";
+    } catch {}
+  }
 
   function checkFullscreen(windows: WindowBounds[]): boolean {
     const sh = window.innerHeight;
@@ -342,8 +353,8 @@ async function bootstrap(): Promise<void> {
     if (deckDragging) {
       setInteractivity(true);
       deckHasMoved = true;
-      const newLeft = mx - deckDragOffsetX;
-      const newTop = Math.max(0, my - deckDragOffsetY);
+      const newLeft = Math.max(0, Math.min(mx - deckDragOffsetX, window.innerWidth - 120));
+      const newTop = Math.max(0, Math.min(my - deckDragOffsetY, window.innerHeight - 40));
       deckButton.style.right = "";
       deckButton.style.left = newLeft + "px";
       deckButton.style.top = newTop + "px";
@@ -415,6 +426,9 @@ async function bootstrap(): Promise<void> {
 
     if (deckDragging) {
       deckDragging = false;
+      deckButton.style.transition = "all 0.2s ease";
+      const rect = deckButton.getBoundingClientRect();
+      localStorage.setItem("winterdesk-deck-position", JSON.stringify({ left: rect.left, top: rect.top }));
       window.winterDesk?.setIgnoreMouseEvents(true, true);
       updateInteractiveHover(mx, my);
       return;
