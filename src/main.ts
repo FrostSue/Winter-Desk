@@ -429,6 +429,8 @@ async function bootstrap(): Promise<void> {
       deckButton.style.transition = "all 0.2s ease";
       const rect = deckButton.getBoundingClientRect();
       localStorage.setItem("winterdesk-deck-position", JSON.stringify({ left: rect.left, top: rect.top }));
+      deckButton.style.boxShadow = "0 0 0 2px rgba(255,255,255,0.9), 0 4px 16px rgba(0,0,0,0.35)";
+      setTimeout(() => { deckButton.style.boxShadow = "0 4px 16px rgba(0, 0, 0, 0.35)"; }, 600);
       window.winterDesk?.setIgnoreMouseEvents(true, true);
       updateInteractiveHover(mx, my);
       return;
