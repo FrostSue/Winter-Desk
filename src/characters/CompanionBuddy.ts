@@ -33,7 +33,19 @@ export class CompanionBuddy {
     return px >= left && px <= right && py >= top && py <= bottom;
   }
 
-  public update(taskbar: TaskbarBounds, _windows: WindowBounds[]): void {
+  private findFloor(windows: WindowBounds[], taskbar: TaskbarBounds): number {
+    let floor = taskbar.y;
+    for (const win of windows) {
+      if (this.x >= win.x && this.x <= win.x + win.width) {
+        if (win.y >= this.y && win.y < floor) {
+          floor = win.y;
+        }
+      }
+    }
+    return floor;
+  }
+
+  public update(taskbar: TaskbarBounds, windows: WindowBounds[]): void {
     this.animTimer += 0.08;
 
     if (this.isDragging || this.isRidingTrain) {
@@ -66,11 +78,13 @@ export class CompanionBuddy {
       this.facing = "left";
     }
 
-    if (this.y < taskbar.y) {
+    const floor = this.findFloor(windows, taskbar);
+
+    if (this.y < floor) {
       this.vy = Math.min(this.vy + 0.5, 12);
-      this.y = Math.min(taskbar.y, this.y + this.vy);
+      this.y = Math.min(floor, this.y + this.vy);
     } else {
-      this.y = taskbar.y;
+      this.y = floor;
       this.vy = 0;
     }
   }
