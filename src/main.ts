@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
 
   let taskbar = defaultTaskbar;
   let openWindows: WindowBounds[] = [];
+  let isAnyFullscreen = false;
 
   if (window.winterDesk?.getTaskbarBounds) {
     taskbar = await window.winterDesk.getTaskbarBounds();
@@ -98,12 +99,34 @@ async function bootstrap(): Promise<void> {
     window.winterDesk?.setIgnoreMouseEvents(false);
   });
   deckButton.addEventListener("mouseleave", () => {
-    window.winterDesk?.setIgnoreMouseEvents(true, true);
+    if (!deckDragging) window.winterDesk?.setIgnoreMouseEvents(true, true);
   });
   deckButton.addEventListener("click", () => {
+    if (deckHasMoved) return;
     decorationPalette.toggle();
   });
+  deckButton.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    const rect = deckButton.getBoundingClientRect();
+    deckDragOffsetX = e.clientX - rect.left;
+    deckDragOffsetY = e.clientY - rect.top;
+    deckDragging = true;
+    deckHasMoved = false;
+    window.winterDesk?.setIgnoreMouseEvents(false);
+    e.stopPropagation();
+  });
   document.body.appendChild(deckButton);
+
+  function checkFullscreen(windows: WindowBounds[]): boolean {
+    const sh = window.innerHeight;
+    return windows.some(w => w.y <= 0 && w.height >= sh - 10);
+  }
+
+  function setOverlayVisibility(visible: boolean): void {
+    canvas.style.display = visible ? "" : "none";
+    deckButton.style.display = visible ? "flex" : "none";
+    if (!visible) decorationPalette.close();
+  }
 
   if (window.winterDesk) {
     window.winterDesk.onConfigChange((config) => {
@@ -123,6 +146,11 @@ async function bootstrap(): Promise<void> {
     });
 
     window.winterDesk.onWindowsUpdated((windows) => {
+      const wasFullscreen = isAnyFullscreen;
+      isAnyFullscreen = checkFullscreen(windows);
+      if (isAnyFullscreen !== wasFullscreen) {
+        setOverlayVisibility(!isAnyFullscreen);
+      }
       openWindows = windows;
       snowEngine.setOpenWindows(windows);
       snowballBuilder.updateWindows(windows);
@@ -140,6 +168,10 @@ async function bootstrap(): Promise<void> {
   let dragOffsetY = 0;
   let hasMovedSignificantly = false;
   let isMouseInteractive = false;
+  let deckDragging = false;
+  let deckHasMoved = false;
+  let deckDragOffsetX = 0;
+  let deckDragOffsetY = 0;
   let snowGesture: {
     startX: number;
     startY: number;
@@ -307,6 +339,17 @@ async function bootstrap(): Promise<void> {
     const mx = e.clientX;
     const my = e.clientY;
 
+    if (deckDragging) {
+      setInteractivity(true);
+      deckHasMoved = true;
+      const newLeft = mx - deckDragOffsetX;
+      const newTop = Math.max(0, my - deckDragOffsetY);
+      deckButton.style.right = "";
+      deckButton.style.left = newLeft + "px";
+      deckButton.style.top = newTop + "px";
+      return;
+    }
+
     if (draggedSnowman) {
       const dist = Math.hypot(mx - dragStartX, my - dragStartY);
       if (dist > 5) {
@@ -369,6 +412,13 @@ async function bootstrap(): Promise<void> {
   window.addEventListener("mouseup", (e) => {
     const mx = e.clientX;
     const my = e.clientY;
+
+    if (deckDragging) {
+      deckDragging = false;
+      window.winterDesk?.setIgnoreMouseEvents(true, true);
+      updateInteractiveHover(mx, my);
+      return;
+    }
 
     if (draggedSnowman) {
       if (eventManager.hasTrain() && eventManager.isTrainNear(mx, my)) {
