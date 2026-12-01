@@ -1,5 +1,6 @@
 import path from "node:path";
-import { app, BrowserWindow, Menu, nativeImage, type NativeImage, Tray } from "electron";
+import { app, BrowserWindow, dialog, Menu, nativeImage, type NativeImage, Tray } from "electron";
+import { autoUpdater } from "electron-updater";
 import type { ScreenEvent, SnowConfig } from "../src/types";
 
 export class TrayManager {
@@ -8,8 +9,8 @@ export class TrayManager {
     intensity: "medium",
     flakeCount: 150,
     wind: 0.5,
-    minSpeed: 1,
-    maxSpeed: 3,
+    minSpeed: 1.5,
+    maxSpeed: 4.5,
     accumulateOnTaskbar: true,
     accumulateOnWindows: true
   };
@@ -156,6 +157,21 @@ export class TrayManager {
         checked: app.getLoginItemSettings().openAtLogin,
         click: (menuItem) => {
           app.setLoginItemSettings({ openAtLogin: menuItem.checked });
+        }
+      },
+      {
+        label: "Check for Updates",
+        click: () => {
+          if (!app.isPackaged) {
+            dialog.showMessageBox({
+              type: "info",
+              title: "WinterDesk",
+              message: "Güncellemeler yalnızca kurulu sürümde çalışır.",
+              buttons: ["Tamam"]
+            });
+            return;
+          }
+          autoUpdater.checkForUpdates().catch(console.error);
         }
       },
       {
